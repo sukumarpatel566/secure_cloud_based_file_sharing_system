@@ -1,0 +1,281 @@
+@startuml Secure Storage Process Flow
+
+title Secure Storage System - Process Flow Diagrams
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontSize 11
+skinparam defaultFontName Arial
+
+== User Registration Process ==
+
+|User|
+start
+:Access Registration Page;
+:Enter Name, Email, Password;
+
+|Frontend|
+:Validate Input;
+:Send POST /api/auth/register;
+
+|Backend|
+:Receive Registration Request;
+:Validate Email Uniqueness;
+:Hash Password (bcrypt);
+:Create User Record;
+
+|Database|
+:Insert into users table;
+:Return User ID;
+
+|Backend|
+:Generate JWT Token;
+:Return Token + User Data;
+
+|Frontend|
+:Store Token in LocalStorage;
+:Redirect to Dashboard;
+
+|User|
+stop
+
+== User Login Process ==
+
+|User|
+start
+:Enter Email & Password;
+
+|Frontend|
+:Send POST /api/auth/login;
+
+|Backend|
+:Find User by Email;
+:Verify Password Hash;
+
+|Database|
+:Query users table;
+:Return User Data;
+
+|Backend|
+if (Password Valid?) then (yes)
+  :Generate JWT Token;
+  :Return Token + User Data;
+else (no)
+  :Return 401 Unauthorized;
+  stop
+endif
+
+|Frontend|
+:Store Token in LocalStorage;
+:Redirect to Dashboard;
+
+|User|
+stop
+
+== File Upload Process ==
+
+|User|
+start
+:Select File to Upload;
+:Click Upload Button;
+
+|Frontend|
+:Create FormData;
+:Add File + Auth Token;
+:Send POST /api/files/upload;
+
+|Backend|
+:Validate JWT Token;
+:Validate File (size, type);
+:Generate Encryption Key;
+:Encrypt File (AES-256-GCM);
+
+|Encryption Service|
+:Generate Random Key;
+:Encrypt File Content;
+:Store Encrypted File;
+
+|File Storage|
+:Save Encrypted File;
+:Create User Directory;
+
+|Backend|
+:Encrypt Encryption Key;
+:Store File Metadata;
+
+|Database|
+:Insert into files table;
+:Return File ID;
+
+|Backend|
+:Return Success Response;
+
+|Frontend|
+:Refresh File List;
+:Show Success Message;
+
+|User|
+stop
+
+== File Download Process ==
+
+|User|
+start
+:Select File;
+:Click Download;
+
+|Frontend|
+:Send GET /api/files/:id/download;
+:Include Auth Token;
+
+|Backend|
+:Validate JWT Token;
+:Check File Access Permission;
+:Retrieve File Metadata;
+
+|Database|
+:Query files table;
+:Return File Info;
+
+|Backend|
+:Retrieve Encryption Key;
+:Decrypt Encryption Key;
+:Read Encrypted File;
+
+|File Storage|
+:Load Encrypted File;
+
+|Encryption Service|
+:Decrypt File Content;
+
+|Backend|
+:Return Decrypted File Stream;
+
+|Frontend|
+:Create Blob;
+:Trigger Browser Download;
+
+|User|
+stop
+
+== File Sharing Process ==
+
+|User|
+start
+:Select File;
+:Click Share;
+:Enter Share Email;
+:Select Permission;
+
+|Frontend|
+:Send POST /api/files/:id/share;
+:Include Share Details;
+
+|Backend|
+:Validate JWT Token;
+:Verify File Ownership;
+:Find Target User by Email;
+
+|Database|
+:Query users table;
+:Find User by Email;
+
+|Backend|
+if (User Found?) then (yes)
+  :Create Share Record;
+else (no)
+  :Return Error: User Not Found;
+  stop
+endif
+
+|Database|
+:Insert into file_shares table;
+:Return Share ID;
+
+|Backend|
+:Return Success Response;
+
+|Frontend|
+:Show Success Message;
+:Update Share List;
+
+|User|
+stop
+
+== File Access (Shared File) Process ==
+
+|User|
+start
+:View Shared Files;
+:Click on Shared File;
+
+|Frontend|
+:Send GET /api/files;
+:Include Auth Token;
+
+|Backend|
+:Validate JWT Token;
+:Query Own Files + Shared Files;
+
+|Database|
+:Join files + file_shares;
+:Filter by user_id OR shared_with_user_id;
+:Return File List;
+
+|Backend|
+:Return Files with Access Info;
+
+|Frontend|
+:Display Files;
+:Show "Shared" Badge;
+
+|User|
+stop
+
+== File Deletion Process ==
+
+|User|
+start
+:Select File;
+:Click Delete;
+:Confirm Deletion;
+
+|Frontend|
+:Send DELETE /api/files/:id;
+:Include Auth Token;
+
+|Backend|
+:Validate JWT Token;
+:Verify File Ownership;
+
+|Database|
+:Query files table;
+:Verify owner_id;
+
+|Backend|
+if (Is Owner?) then (yes)
+  :Delete File from Storage;
+  :Delete Share Records;
+  :Delete File Metadata;
+else (no)
+  :Return 403 Forbidden;
+  stop
+endif
+
+|File Storage|
+:Remove Encrypted File;
+
+|Database|
+:Delete from file_shares;
+:Delete from files table;
+
+|Backend|
+:Return Success Response;
+
+|Frontend|
+:Refresh File List;
+:Show Success Message;
+
+|User|
+stop
+
+@enduml

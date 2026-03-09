@@ -1,0 +1,221 @@
+@startuml Complete System Architecture
+
+title Secure Storage - Complete System Architecture\nwith Database Schema & Security Layers
+
+skinparam componentStyle rectangle
+skinparam linetype ortho
+skinparam backgroundColor #F8F9FA
+skinparam defaultFontSize 11
+skinparam defaultFontName Arial
+skinparam roundcorner 10
+skinparam shadowing true
+
+package "Client Layer" #E3F2FD {
+  component [React Frontend\nPort: 3000] as ReactApp {
+    [Dashboard] as Dashboard
+    [FileTable] as FileTable
+    [ShareModal] as ShareModal
+    [Login/Register] as AuthUI
+  }
+}
+
+package "API Layer" #FFF3E0 {
+  component [Express.js Server\nPort: 5000] as ExpressServer {
+    [CORS Middleware] as CORS
+    [JSON Parser] as JSONParser
+    [Error Handler] as ErrorHandler
+  }
+}
+
+package "Route Layer" #E8F5E9 {
+  [Auth Routes\n/api/auth] as AuthRoutes
+  [File Routes\n/api/files] as FileRoutes
+  [Share Routes\n/api] as ShareRoutes
+}
+
+package "Controller Layer" #F3E5F5 {
+  [Auth Controller] as AuthCtrl {
+    + register()
+    + login()
+  }
+  
+  [File Controller] as FileCtrl {
+    + uploadFile()
+    + listFiles()
+    + downloadFile()
+    + deleteFile()
+    + getFileDetails()
+  }
+  
+  [Share Controller] as ShareCtrl {
+    + shareFile()
+    + listFileShares()
+    + removeShare()
+    + listSharedWithMe()
+  }
+}
+
+package "Middleware Layer" #FFEBEE {
+  [Auth Middleware] as AuthMW {
+    + verifyToken()
+    + extractUser()
+  }
+  
+  [File Validation] as FileValidation {
+    + validateSize()
+    + validateType()
+    + validateUpload()
+  }
+}
+
+package "Service Layer" #E0F2F1 {
+  [Encryption Service] as EncryptService {
+    + generateKey()
+    + encryptFile()
+    + decryptFile()
+    + encryptKey()
+    + decryptKey()
+  }
+  
+  [JWT Service] as JWTService {
+    + generateToken()
+    + verifyToken()
+    + decodeToken()
+  }
+  
+  [Password Service] as PasswordService {
+    + hashPassword()
+    + comparePassword()
+  }
+}
+
+package "Data Layer" #F5F5F5 {
+  database "MySQL Database\nPort: 3306" as MySQL {
+    entity "users" as UsersTable {
+      * id : INT (PK)
+      --
+      name : VARCHAR(255)
+      email : VARCHAR(255) UNIQUE
+      password_hash : VARCHAR(255)
+      created_at : TIMESTAMP
+    }
+    
+    entity "files" as FilesTable {
+      * id : INT (PK)
+      --
+      user_id : INT (FK -> users)
+      original_name : VARCHAR(500)
+      encrypted_name : VARCHAR(500)
+      file_path : VARCHAR(1000)
+      file_size : BIGINT
+      mime_type : VARCHAR(100)
+      encryption_key_encrypted : TEXT
+      encryption_key_hash : VARCHAR(255)
+      created_at : TIMESTAMP
+    }
+    
+    entity "file_shares" as SharesTable {
+      * id : INT (PK)
+      --
+      file_id : INT (FK -> files)
+      owner_id : INT (FK -> users)
+      shared_with_user_id : INT (FK -> users)
+      permission : ENUM('view', 'download')
+      created_at : TIMESTAMP
+    }
+  }
+  
+  folder "File Storage\n/storage" as FileStorage {
+    [User Directories] as UserDirs
+    [Encrypted Files\n.enc format] as EncryptedFiles
+  }
+}
+
+' Client to API connections
+ReactApp --> ExpressServer : HTTP/REST API\n(JSON)
+
+' API to Routes
+ExpressServer --> AuthRoutes
+ExpressServer --> FileRoutes
+ExpressServer --> ShareRoutes
+
+' Routes to Controllers
+AuthRoutes --> AuthCtrl
+FileRoutes --> FileCtrl
+ShareRoutes --> ShareCtrl
+
+' Controllers to Middleware
+FileRoutes --> AuthMW
+ShareRoutes --> AuthMW
+FileRoutes --> FileValidation
+
+' Controllers to Services
+AuthCtrl --> JWTService
+AuthCtrl --> PasswordService
+FileCtrl --> EncryptService
+AuthMW --> JWTService
+
+' Controllers to Database
+AuthCtrl --> MySQL : User CRUD
+FileCtrl --> MySQL : File Metadata
+ShareCtrl --> MySQL : Share Records
+
+' Controllers to Storage
+FileCtrl --> FileStorage : File I/O
+
+' Service to Storage
+EncryptService --> FileStorage : Encrypted Operations
+
+' Database relationships
+UsersTable ||--o{ FilesTable : owns
+FilesTable ||--o{ SharesTable : shared
+UsersTable ||--o{ SharesTable : shares with
+
+note right of ReactApp
+  **Frontend Features:**
+  - File upload/download
+  - File sharing UI
+  - User authentication
+  - Real-time file list
+  - Share management
+end note
+
+note right of EncryptService
+  **Encryption Details:**
+  - Algorithm: AES-256-GCM
+  - Key Length: 32 bytes
+  - IV Length: 16 bytes
+  - Key Derivation: PBKDF2
+  - Per-file unique keys
+end note
+
+note right of MySQL
+  **Database Schema:**
+  - users: User accounts
+  - files: File metadata
+  - file_shares: Sharing permissions
+  - Foreign keys with CASCADE
+  - Indexed for performance
+end note
+
+note right of FileStorage
+  **Storage Structure:**
+  /storage/
+    user-1/
+      encrypted-{timestamp}-{filename}.enc
+    user-2/
+      encrypted-{timestamp}-{filename}.enc
+end note
+
+legend right
+  |<#FFE0B2> **Security Features** |
+  | JWT Authentication |
+  | AES-256-GCM Encryption |
+  | Password Hashing (bcrypt) |
+  | Per-file Encryption Keys |
+  | Secure Key Storage |
+  | Access Control (Owner/Shared) |
+  | Permission Levels (View/Download) |
+endlegend
+
+@enduml

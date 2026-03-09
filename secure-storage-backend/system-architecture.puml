@@ -1,0 +1,139 @@
+@startuml Secure Storage System Architecture
+
+!define RECTANGLE class
+
+title Secure Storage System Architecture
+
+skinparam componentStyle rectangle
+skinparam linetype ortho
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontSize 12
+skinparam defaultFontName Arial
+
+package "Frontend Layer" {
+  [React Application] as Frontend
+  [Dashboard Component] as Dashboard
+  [FileTable Component] as FileTable
+  [ShareModal Component] as ShareModal
+  [Authentication Pages] as AuthPages
+  
+  Frontend --> Dashboard
+  Frontend --> AuthPages
+  Dashboard --> FileTable
+  Dashboard --> ShareModal
+}
+
+package "API Gateway / Backend Layer" {
+  [Express.js Server] as Backend
+  [CORS Middleware] as CORS
+  [JSON Parser] as JSONParser
+  
+  Backend --> CORS
+  Backend --> JSONParser
+}
+
+package "Authentication Module" {
+  [Auth Routes] as AuthRoutes
+  [Auth Controller] as AuthController
+  [JWT Service] as JWT
+  [Auth Middleware] as AuthMiddleware
+  [Password Hashing] as PasswordHash
+  
+  AuthRoutes --> AuthController
+  AuthController --> JWT
+  AuthController --> PasswordHash
+  AuthMiddleware --> JWT
+}
+
+package "File Management Module" {
+  [File Routes] as FileRoutes
+  [File Controller] as FileController
+  [File Validation] as FileValidation
+  [Upload Handler] as UploadHandler
+  
+  FileRoutes --> FileController
+  FileController --> FileValidation
+  FileController --> UploadHandler
+}
+
+package "Sharing Module" {
+  [Share Routes] as ShareRoutes
+  [Share Controller] as ShareController
+  
+  ShareRoutes --> ShareController
+}
+
+package "Security Layer" {
+  [Encryption Service] as EncryptionService
+  [AES-256-GCM] as AES
+  [Key Generation] as KeyGen
+  [Key Derivation] as KeyDeriv
+  
+  EncryptionService --> AES
+  EncryptionService --> KeyGen
+  EncryptionService --> KeyDeriv
+}
+
+package "Data Layer" {
+  database "MySQL Database" as MySQL {
+    [Users Table] as UsersTable
+    [Files Table] as FilesTable
+    [File Shares Table] as SharesTable
+  }
+  
+  folder "File Storage" as FileStorage {
+    [Encrypted Files] as EncryptedFiles
+    [User Directories] as UserDirs
+  }
+}
+
+' Connections
+Frontend --> Backend : HTTP/REST API
+Backend --> AuthRoutes : /api/auth
+Backend --> FileRoutes : /api/files
+Backend --> ShareRoutes : /api
+
+AuthRoutes --> AuthMiddleware : Protected Routes
+FileRoutes --> AuthMiddleware : Protected Routes
+ShareRoutes --> AuthMiddleware : Protected Routes
+
+AuthController --> MySQL : User Authentication
+FileController --> MySQL : File Metadata
+FileController --> EncryptionService : Encrypt/Decrypt
+FileController --> FileStorage : Store/Retrieve Files
+
+ShareController --> MySQL : Share Permissions
+ShareController --> FileController : File Access
+
+EncryptionService --> FileStorage : Encrypted File I/O
+
+MySQL --> UsersTable
+MySQL --> FilesTable
+MySQL --> SharesTable
+
+FileStorage --> EncryptedFiles
+FileStorage --> UserDirs
+
+note right of Frontend
+  React-based UI
+  - Dashboard with file list
+  - File upload/download
+  - Share management
+  - User authentication
+end note
+
+note right of EncryptionService
+  AES-256-GCM Encryption
+  - Per-file encryption keys
+  - PBKDF2 key derivation
+  - Secure key storage
+end note
+
+note right of MySQL
+  Database Schema:
+  - users (id, name, email, password_hash)
+  - files (id, user_id, encrypted_name, encryption_key)
+  - file_shares (file_id, shared_with_user_id, permission)
+end note
+
+@enduml

@@ -1,0 +1,418 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{float}
+
+\geometry{margin=1in}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Secure Storage System Architecture}
+\fancyhead[R]{\thepage}
+\fancyfoot[C]{System Architecture Documentation}
+
+\titleformat{\section}{\Large\bfseries\color{blue!70!black}}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries\color{blue!50!black}}{\thesubsection}{1em}{}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Secure Storage System Architecture},
+    pdfauthor={System Documentation}
+}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!10}
+}
+
+\title{\textbf{\Huge Secure Storage System Architecture}\\
+\large Complete System Design Documentation}
+\author{System Architecture Documentation}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\newpage
+
+\tableofcontents
+\newpage
+
+\section{System Overview}
+
+The Secure Storage system is a cloud-based file storage and sharing platform with end-to-end encryption. The system provides secure file upload, storage, sharing, and download capabilities with role-based access control.
+
+\subsection{Key Features}
+\begin{itemize}
+    \item User authentication and authorization (JWT-based)
+    \item Secure file upload with client-side encryption
+    \item File sharing with permission levels (view/download)
+    \item Encrypted file storage using AES-256-GCM
+    \item Per-file encryption keys
+    \item RESTful API architecture
+    \item React-based responsive frontend
+\end{itemize}
+
+\subsection{Technology Stack}
+\begin{itemize}
+    \item \textbf{Frontend:} React.js, Tailwind CSS, React Icons
+    \item \textbf{Backend:} Node.js, Express.js
+    \item \textbf{Database:} MySQL
+    \item \textbf{Authentication:} JWT (JSON Web Tokens)
+    \item \textbf{Encryption:} AES-256-GCM, PBKDF2
+    \item \textbf{File Storage:} Local filesystem with encryption
+\end{itemize}
+
+\section{System Architecture}
+
+\subsection{Architecture Diagram}
+
+The following diagram illustrates the complete system architecture:
+
+\begin{figure}[H]
+\centering
+\textbf{Note:} Include the PlantUML diagram from \texttt{system-architecture-complete.puml}
+\caption{Complete System Architecture}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Architecture Layers}
+
+\subsubsection{Client Layer}
+The React frontend application running on port 3000, providing:
+\begin{itemize}
+    \item User interface for file management
+    \item Authentication pages (Login/Register)
+    \item Dashboard with file listing
+    \item File upload/download interface
+    \item Share management UI
+\end{itemize}
+
+\subsubsection{API Layer}
+Express.js server running on port 5000, handling:
+\begin{itemize}
+    \item HTTP request routing
+    \item CORS configuration
+    \item JSON parsing
+    \item Error handling
+\end{itemize}
+
+\subsubsection{Controller Layer}
+Business logic controllers:
+\begin{itemize}
+    \item \textbf{Auth Controller:} User registration and login
+    \item \textbf{File Controller:} File upload, download, list, delete
+    \item \textbf{Share Controller:} File sharing operations
+\end{itemize}
+
+\subsubsection{Service Layer}
+Core services:
+\begin{itemize}
+    \item \textbf{Encryption Service:} File encryption/decryption
+    \item \textbf{JWT Service:} Token generation and verification
+    \item \textbf{Password Service:} Password hashing and verification
+\end{itemize}
+
+\subsubsection{Data Layer}
+\begin{itemize}
+    \item \textbf{MySQL Database:} Stores user data, file metadata, and share records
+    \item \textbf{File Storage:} Encrypted file storage on local filesystem
+\end{itemize}
+
+\section{Process Flows}
+
+\subsection{User Registration Flow}
+
+\begin{figure}[H]
+\centering
+\textbf{Note:} Include PlantUML diagram from \texttt{system-process-flow.puml} (Registration section)
+\caption{User Registration Process}
+\label{fig:registration}
+\end{figure}
+
+\textbf{Steps:}
+\begin{enumerate}
+    \item User accesses registration page
+    \item Frontend validates input
+    \item POST request to \texttt{/api/auth/register}
+    \item Backend validates email uniqueness
+    \item Password is hashed using bcrypt
+    \item User record created in database
+    \item JWT token generated
+    \item Token returned to frontend
+    \item User redirected to dashboard
+\end{enumerate}
+
+\subsection{User Login Flow}
+
+\begin{figure}[H]
+\centering
+\textbf{Note:} Include PlantUML diagram from \texttt{system-process-flow.puml} (Login section)
+\caption{User Login Process}
+\label{fig:login}
+\end{figure}
+
+\textbf{Steps:}
+\begin{enumerate}
+    \item User enters credentials
+    \item POST request to \texttt{/api/auth/login}
+    \item Backend queries user by email
+    \item Password hash verified
+    \item JWT token generated on success
+    \item Token stored in localStorage
+    \item User redirected to dashboard
+\end{enumerate}
+
+\subsection{File Upload Flow}
+
+\begin{figure}[H]
+\centering
+\textbf{Note:} Include PlantUML diagram from \texttt{system-process-flow.puml} (Upload section)
+\caption{File Upload Process}
+\label{fig:upload}
+\end{figure}
+
+\textbf{Steps:}
+\begin{enumerate}
+    \item User selects file and clicks upload
+    \item Frontend creates FormData with file
+    \item POST request to \texttt{/api/files/upload} with JWT token
+    \item Backend validates JWT token
+    \item File validation (size, type)
+    \item Encryption service generates unique key
+    \item File encrypted using AES-256-GCM
+    \item Encrypted file saved to storage
+    \item Encryption key encrypted and stored
+    \item File metadata inserted into database
+    \item Success response returned
+    \item File list refreshed
+\end{enumerate}
+
+\subsection{File Download Flow}
+
+\begin{figure}[H]
+\centering
+\textbf{Note:} Include PlantUML diagram from \texttt{system-process-flow.puml} (Download section)
+\caption{File Download Process}
+\label{fig:download}
+\end{figure}
+
+\textbf{Steps:}
+\begin{enumerate}
+    \item User clicks download on file
+    \item GET request to \texttt{/api/files/:id/download}
+    \item Backend validates JWT and checks permissions
+    \item File metadata retrieved from database
+    \item Encrypted file loaded from storage
+    \item Encryption key decrypted
+    \item File content decrypted
+    \item Decrypted file stream returned
+    \item Browser triggers download
+\end{enumerate}
+
+\subsection{File Sharing Flow}
+
+\begin{figure}[H]
+\centering
+\textbf{Note:} Include PlantUML diagram from \texttt{system-process-flow.puml} (Sharing section)
+\caption{File Sharing Process}
+\label{fig:sharing}
+\end{figure}
+
+\textbf{Steps:}
+\begin{enumerate}
+    \item User selects file and clicks share
+    \item User enters target email and permission level
+    \item POST request to \texttt{/api/files/:id/share}
+    \item Backend verifies file ownership
+    \item Target user found by email
+    \item Share record created in database
+    \item Success response returned
+    \item Share list updated
+\end{enumerate}
+
+\section{Sequence Diagrams}
+
+\subsection{File Upload Sequence}
+
+\begin{figure}[H]
+\centering
+\textbf{Note:} Include PlantUML diagram from \texttt{system-sequence-diagram.puml} (Upload section)
+\caption{File Upload Sequence Diagram}
+\label{fig:seq-upload}
+\end{figure}
+
+\subsection{File Download Sequence}
+
+\begin{figure}[H]
+\centering
+\textbf{Note:} Include PlantUML diagram from \texttt{system-sequence-diagram.puml} (Download section)
+\caption{File Download Sequence Diagram}
+\label{fig:seq-download}
+\end{figure}
+
+\subsection{File Sharing Sequence}
+
+\begin{figure}[H]
+\centering
+\textbf{Note:} Include PlantUML diagram from \texttt{system-sequence-diagram.puml} (Sharing section)
+\caption{File Sharing Sequence Diagram}
+\label{fig:seq-sharing}
+\end{figure}
+
+\section{Database Schema}
+
+\subsection{Users Table}
+\begin{lstlisting}[language=SQL]
+CREATE TABLE users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+\end{lstlisting}
+
+\subsection{Files Table}
+\begin{lstlisting}[language=SQL]
+CREATE TABLE files (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  original_name VARCHAR(500) NOT NULL,
+  encrypted_name VARCHAR(500) NOT NULL,
+  file_path VARCHAR(1000) NOT NULL,
+  file_size BIGINT NOT NULL,
+  mime_type VARCHAR(100),
+  encryption_key_encrypted TEXT NOT NULL,
+  encryption_key_hash VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+\end{lstlisting}
+
+\subsection{File Shares Table}
+\begin{lstlisting}[language=SQL]
+CREATE TABLE file_shares (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  file_id INT NOT NULL,
+  owner_id INT NOT NULL,
+  shared_with_user_id INT NOT NULL,
+  permission ENUM('view', 'download') DEFAULT 'view',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE,
+  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (shared_with_user_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE KEY unique_share (file_id, shared_with_user_id)
+);
+\end{lstlisting}
+
+\section{API Endpoints}
+
+\subsection{Authentication Endpoints}
+\begin{itemize}
+    \item \texttt{POST /api/auth/register} - User registration
+    \item \texttt{POST /api/auth/login} - User login
+\end{itemize}
+
+\subsection{File Management Endpoints}
+\begin{itemize}
+    \item \texttt{POST /api/files/upload} - Upload file
+    \item \texttt{GET /api/files} - List all files (own + shared)
+    \item \texttt{GET /api/files/:id} - Get file details
+    \item \texttt{GET /api/files/:id/download} - Download file
+    \item \texttt{DELETE /api/files/:id} - Delete file (owner only)
+\end{itemize}
+
+\subsection{Sharing Endpoints}
+\begin{itemize}
+    \item \texttt{POST /api/files/:id/share} - Share file with user
+    \item \texttt{GET /api/files/:id/shares} - List file shares
+    \item \texttt{DELETE /api/files/:id/shares/:shareId} - Remove share
+    \item \texttt{GET /api/shared-with-me} - List files shared with current user
+\end{itemize}
+
+\section{Security Features}
+
+\subsection{Encryption}
+\begin{itemize}
+    \item \textbf{Algorithm:} AES-256-GCM
+    \item \textbf{Key Length:} 32 bytes (256 bits)
+    \item \textbf{IV Length:} 16 bytes
+    \item \textbf{Key Derivation:} PBKDF2 with salt
+    \item \textbf{Per-file Keys:} Each file has unique encryption key
+    \item \textbf{Key Storage:} Encryption keys are encrypted before storage
+\end{itemize}
+
+\subsection{Authentication}
+\begin{itemize}
+    \item JWT-based token authentication
+    \item Token expiration handling
+    \item Secure token storage (localStorage)
+    \item Password hashing using bcrypt
+\end{itemize}
+
+\subsection{Access Control}
+\begin{itemize}
+    \item File ownership verification
+    \item Share permission levels (view/download)
+    \item Middleware-based route protection
+    \item User-specific file access
+\end{itemize}
+
+\section{File Storage Structure}
+
+Files are stored in encrypted format in user-specific directories:
+
+\begin{lstlisting}
+/storage/
+  user-1/
+    encrypted-{timestamp}-{filename}.enc
+  user-2/
+    encrypted-{timestamp}-{filename}.enc
+\end{lstlisting}
+
+Each encrypted file:
+\begin{itemize}
+    \item Has unique encryption key
+    \item Uses AES-256-GCM encryption
+    \item Includes authentication tag for integrity
+    \item Stored with timestamp prefix
+\end{itemize}
+
+\section{How to Generate Diagrams}
+
+To generate the diagrams from PlantUML files:
+
+\begin{enumerate}
+    \item Install PlantUML: \url{http://plantuml.com/starting}
+    \item Install Graphviz (required for rendering)
+    \item Use command: \texttt{plantuml system-architecture-complete.puml}
+    \item Or use online editor: \url{http://www.plantuml.com/plantuml/uml/}
+    \item Include generated images in LaTeX document
+\end{enumerate}
+
+\section{Conclusion}
+
+The Secure Storage system provides a comprehensive, secure file storage and sharing solution with:
+\begin{itemize}
+    \item Robust authentication and authorization
+    \item End-to-end encryption
+    \item Flexible sharing capabilities
+    \item Scalable architecture
+    \item RESTful API design
+    \item Modern React frontend
+\end{itemize}
+
+The system architecture follows best practices for security, scalability, and maintainability.
+
+\end{document}

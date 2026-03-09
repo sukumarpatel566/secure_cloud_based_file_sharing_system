@@ -1,0 +1,157 @@
+@startuml Secure Storage Sequence Diagram
+
+title Secure Storage - Detailed Sequence Diagram
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontSize 10
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign center
+
+actor User
+participant "React Frontend" as Frontend
+participant "Express Backend" as Backend
+participant "Auth Middleware" as AuthMW
+participant "File Controller" as FileCtrl
+participant "Encryption Service" as Encrypt
+participant "MySQL Database" as DB
+participant "File Storage" as Storage
+
+== File Upload Sequence ==
+
+User -> Frontend: Select file & click Upload
+Frontend -> Frontend: Create FormData with file
+Frontend -> Backend: POST /api/files/upload\n(File + JWT Token)
+
+Backend -> AuthMW: Validate JWT Token
+AuthMW -> DB: Verify token & get user
+DB --> AuthMW: User data
+AuthMW --> Backend: User authenticated
+
+Backend -> FileCtrl: Process upload request
+FileCtrl -> FileCtrl: Validate file (size, type)
+
+FileCtrl -> Encrypt: Generate encryption key
+Encrypt --> FileCtrl: Random AES-256 key
+
+FileCtrl -> Encrypt: Encrypt file content
+Encrypt -> Encrypt: AES-256-GCM encryption
+Encrypt --> FileCtrl: Encrypted buffer
+
+FileCtrl -> Storage: Save encrypted file
+Storage --> FileCtrl: File saved
+
+FileCtrl -> Encrypt: Encrypt encryption key
+Encrypt --> FileCtrl: Encrypted key
+
+FileCtrl -> DB: Insert file metadata
+note right
+  INSERT INTO files:
+  - user_id
+  - original_name
+  - encrypted_name
+  - encryption_key_encrypted
+  - file_path
+end note
+DB --> FileCtrl: File ID
+
+FileCtrl --> Backend: Upload success
+Backend --> Frontend: 200 OK + File data
+Frontend -> Frontend: Refresh file list
+Frontend --> User: Show success message
+
+== File Download Sequence ==
+
+User -> Frontend: Click Download on file
+Frontend -> Backend: GET /api/files/:id/download\n(JWT Token)
+
+Backend -> AuthMW: Validate JWT Token
+AuthMW --> Backend: User authenticated
+
+Backend -> FileCtrl: Get file for download
+FileCtrl -> DB: Query file metadata
+note right
+  SELECT * FROM files
+  WHERE id = :id
+  AND (user_id = :userId
+  OR id IN shared files)
+end note
+DB --> FileCtrl: File metadata
+
+FileCtrl -> FileCtrl: Check access permission
+alt User is owner
+  FileCtrl -> Storage: Load encrypted file
+  Storage --> FileCtrl: Encrypted file buffer
+  
+  FileCtrl -> Encrypt: Decrypt encryption key
+  Encrypt --> FileCtrl: Decrypted key
+  
+  FileCtrl -> Encrypt: Decrypt file content
+  Encrypt --> FileCtrl: Decrypted file buffer
+  
+  FileCtrl --> Backend: File stream
+  Backend --> Frontend: 200 OK + File blob
+  Frontend -> Frontend: Create download link
+  Frontend --> User: Trigger browser download
+else User has shared access
+  FileCtrl -> DB: Check share permission
+  DB --> FileCtrl: Permission (view/download)
+  alt Permission is 'download'
+    FileCtrl -> Storage: Load encrypted file
+    Storage --> FileCtrl: Encrypted file buffer
+    FileCtrl -> Encrypt: Decrypt file
+    Encrypt --> FileCtrl: Decrypted file
+    FileCtrl --> Backend: File stream
+    Backend --> Frontend: 200 OK + File blob
+    Frontend --> User: Trigger download
+  else Permission is 'view'
+    FileCtrl --> Backend: 403 Forbidden
+    Backend --> Frontend: Error message
+    Frontend --> User: Show error
+  end
+end
+
+== File Sharing Sequence ==
+
+User -> Frontend: Click Share, enter email
+Frontend -> Backend: POST /api/files/:id/share\n(Email + Permission + JWT)
+
+Backend -> AuthMW: Validate JWT Token
+AuthMW --> Backend: User authenticated
+
+Backend -> FileCtrl: Process share request
+FileCtrl -> DB: Verify file ownership
+DB --> FileCtrl: File owner_id
+
+alt User is owner
+  FileCtrl -> DB: Find user by email
+  note right
+    SELECT id FROM users
+    WHERE email = :email
+  end note
+  DB --> FileCtrl: Target user ID
+  
+  alt User found
+    FileCtrl -> DB: Create share record
+    note right
+      INSERT INTO file_shares:
+      - file_id
+      - owner_id
+      - shared_with_user_id
+      - permission
+    end note
+    DB --> FileCtrl: Share ID
+    FileCtrl --> Backend: Share created
+    Backend --> Frontend: 200 OK
+    Frontend --> User: Show success
+  else User not found
+    FileCtrl --> Backend: 404 User not found
+    Backend --> Frontend: Error message
+    Frontend --> User: Show error
+  end
+else User is not owner
+  FileCtrl --> Backend: 403 Forbidden
+  Backend --> Frontend: Error message
+  Frontend --> User: Show error
+end
+
+@enduml

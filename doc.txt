@@ -1,0 +1,513 @@
+Secure Storage and File Sharing System
+Final-Year Project Technical Documentation & Security Review
+Submitted by:
+Registration Number: _
+Department:
+Institution: _
+Supervisor:
+Academic Year: __
+Date of Submission: __
+--- PAGE BREAK ---
+Abstract
+The Secure Storage and File Sharing System is a web-based application that provides authenticated users with encrypted storage and controlled access to their digital files. The system implements OTP-based registration, JWT authentication, file validation, and encryption-at-rest on the backend, combined with a modern React-based frontend for user interaction. Users can upload files, manage folders, preview content, download files, and mark important items as starred. A database-backed internal sharing model is implemented in the API layer, though not yet fully integrated into the frontend.
+From a security perspective, the system relies on bcrypt for password hashing, AES-based encryption for file content, and parameterized SQL queries to protect against injection. The design also includes constraints on file size, MIME types, and per-user storage quota. However, deliberate simplifications have been made: there is no rate limiting, refresh token flow, or centralized audit logging, and JWTs are stored in browser localStorage. This documentation describes the implemented architecture, data model, flows, and security measures as they exist in the codebase, and it identifies current limitations and opportunities for future security and performance enhancements.
+--- PAGE BREAK ---
+Table of Contents
+Project Overview
+1.1 Problem Statement
+1.2 Objectives
+1.3 Target Users
+1.4 Scope of the System
+System Architecture
+2.1 High-Level Architecture
+2.2 Request–Response Flows
+2.3 Deployment Structure
+2.4 Folder Structure Explanation
+Technology Stack
+Authentication & Authorization Flow
+4.1 Registration Flow with OTP
+4.2 Login Flow
+4.3 Session / Token Handling
+4.4 Access Control Mechanism
+Database Schema
+5.1 Tables Overview
+5.2 Table Definitions
+File Upload System
+File Download Logic
+File Sharing Feature
+Security Mechanisms Implemented
+API Endpoint List
+Middleware Explanation
+Known Limitations
+Future Enhancements
+Conclusion
+Appendix A – Environment Variables (Names Only)
+--- PAGE BREAK ---
+1. Project Overview
+1.1 Problem Statement
+Unstructured and insecure storage of digital files exposes users to unauthorized access, accidental leakage, and loss of control over sensitive information. Common practices such as saving documents in unencrypted folders or sharing files informally without access control increase the risk of data breaches. There is a need for a controlled environment that enforces authenticated access, cryptographic protection of stored content, and fine-grained sharing permissions.
+The Secure Storage and File Sharing System addresses this problem by offering a web-based platform where users can store, manage, and retrieve files securely. The backend ensures that uploaded files are encrypted at rest and only decrypted in memory when a legitimate, authenticated user requests access, while the frontend provides a user-friendly interface to these capabilities.
+1.2 Objectives
+The primary objectives of this project, as reflected in the implementation, are:
+Secure user onboarding: Enforce registration via email-based One-Time Password (OTP) verification before creating a user account.
+Strong authentication: Use JSON Web Tokens (JWT) for session management and route protection on the backend.
+Encrypted file storage: Encrypt files at rest and avoid writing plaintext file content to disk during upload and download.
+Safe file operations: Validate files by type and size, sanitize filenames, and impose a per-user storage quota.
+Usable file management: Provide features for uploading, listing, downloading, previewing, starring, renaming, and deleting files, plus basic folder management.
+Internal sharing model: Implement database-backed sharing relationships between users with view and download permissions (backend API implemented).
+Security-aware design: Use secure password hashing and parameterized SQL queries, and implement access checks in controllers.
+1.3 Target Users
+The system is designed for:
+Individual users who need a secure personal storage environment for documents and media.
+Members of small teams or organizations that wish to exchange files via internal sharing (implemented on the backend API).
+System administrators who deploy the backend and database services and manage environment configuration.
+1.4 Scope of the System
+Included in scope (implemented):
+A React-based frontend for registration, OTP verification, login, and a dashboard with file and folder operations.
+A Node.js/Express backend that exposes RESTful endpoints for authentication, file management, folder management, and internal sharing.
+A MySQL database schema for users, OTP registrations, folders, files, file shares, and starred files.
+Encrypted filesystem storage on the backend, with per-user storage directories.
+Out of scope (not implemented):
+Public, token-based, anonymous sharing links with expiry.
+Refresh tokens, token revocation lists, or fine-grained session revocation.
+Multi-role authorization (e.g., admin vs. user roles).
+Centralized audit logging or SIEM integration.
+Advanced deployment automation (no Docker or orchestration manifests in the codebase).
+--- PAGE BREAK ---
+2. System Architecture
+2.1 High-Level Architecture
+The system follows a three-tier web architecture:
+Presentation Layer (Frontend)
+Implemented as a single-page application (SPA) using React. It handles user interaction, routing between login/registration/OTP verification and the main dashboard, and interaction with the backend API over HTTP.
+Application Layer (Backend API)
+Implemented using Node.js and Express. It provides RESTful endpoints for:
+User registration with OTP
+Login and profile updates
+File upload, list, download, preview, rename, delete
+Folder creation, listing, renaming, and deletion
+Internal file sharing operations
+All protected routes validate JWTs and enforce ownership or sharing permissions at the controller layer.
+Data Layer (Database + Encrypted Storage)
+Implemented using MySQL for relational data and the local filesystem for encrypted file content. Database tables store users, OTP registrations, folders, files and their encryption metadata, sharing relationships, and starred file markers. Actual file bytes are stored encrypted under a storage/ directory on the backend server.
+2.2 Request–Response Flows (Summary)
+2.2.1 Registration with OTP
+User action: User submits name, email, password from the registration page.
+Backend:
+Validates inputs.
+Checks if email already exists in users.
+Hashes password with bcrypt.
+Generates a 6-digit numeric OTP and expiry time (10 minutes).
+Deletes any existing otp_registrations for that email.
+Inserts a new otp_registrations record.
+Sends the OTP via SMTP (or logs to console in development).
+User action: User enters the OTP on the verification page.
+Backend:
+Verifies the OTP record is present, unused, and unexpired.
+Generates a per-user encryption salt.
+Creates the final users record.
+Marks the OTP entry as used.
+Issues a JWT token for immediate authenticated access.
+2.2.2 Login
+User action: User submits email and password from the login page.
+Backend:
+Loads the user from users.
+Verifies password using bcrypt.
+If encryption_salt is present, derives a per-user key using PBKDF2 and caches it in memory.
+Issues a JWT token (valid for one day) and returns basic user details.
+2.2.3 File Upload
+User action: From the dashboard, the user selects a file to upload.
+Frontend:
+Sends a multipart/form-data request to /api/files/upload with JWT in the Authorization header.
+Backend:
+Uses multer with memory storage to accept the file buffer.
+Applies file type and size validations and filename sanitization.
+Enforces a 1 GB per-user storage quota using summed file sizes in files.
+Generates a random per-file encryption key.
+Wraps the file key using either:
+the per-user derived key (if present in memory), or
+a master key (fallback).
+Hashes the raw file key.
+Encrypts the file buffer using AES-256-GCM and writes only encrypted content to disk under storage/user_<id>/.
+Inserts a corresponding record in files with metadata and encryption fields.
+2.2.4 File Download
+User action: User chooses “Download” for a file.
+Frontend:
+Issues a GET /api/files/:id/download request with JWT.
+Backend:
+Verifies the JWT.
+Checks whether the requester is:
+the file owner, or
+a shared recipient with sufficient permission (download).
+Unwraps the file key from DB using either the per-user derived key (for user encryption type) or the master key (for master encryption type).
+Verifies the hash of the decrypted key matches encryption_key_hash.
+Decrypts the file in memory and returns it as a downloadable response.
+2.3 Deployment Structure
+A typical deployment layout based on the implementation is:
+Backend server: Node.js process running server.js on port configured via PORT environment variable (commonly 5000).
+Frontend server: Development server (during development) or static build served by a separate HTTP server (not included in code).
+Database: MySQL database with schema created by running database/setup.js and schema.sql.
+Email: SMTP server configured by environment variables (e.g., SMTP_HOST, SMTP_USER).
+No containerization or cloud deployment scripts are included; deployment is expected to be done manually or by separate operational scripts.
+2.4 Folder Structure Explanation
+2.4.1 Backend (Node/Express)
+server.js – Entry point: loads Express app and starts HTTP server.
+app.js – Express application configuration:
+Loads environment variables.
+Connects to the database.
+Applies CORS and JSON middlewares.
+Mounts:
+/api/auth → routes/auth.routes.js
+/api/files → routes/file.routes.js
+/api → routes/share.routes.js
+config/
+db.js – MySQL connection configuration.
+jwt.js – Helper for generating JWT tokens.
+controllers/
+auth.controller.js – Registration (OTP), OTP verification, login, profile update.
+file.controller.js – File upload, listing, preview, download, delete, folder operations, storage summary, starring.
+share.controller.js – Internal sharing operations.
+routes/
+auth.routes.js – Auth endpoints.
+file.routes.js – File API endpoints.
+share.routes.js – Sharing API endpoints.
+middleware/
+auth.middleware.js – JWT authentication.
+fileValidation.middleware.js – Upload validation and filename sanitization.
+services/
+email.service.js – OTP email sending using nodemailer.
+encryption.service.js – Encryption and decryption utilities.
+keyCache.service.js – In-memory cache for per-user derived keys.
+database/
+schema.sql – Complete database schema.
+setup.js – Script to create DB and run schema.
+README.md – Database setup instructions.
+storage/
+Encrypted file storage, structured as user_<id>/....
+2.4.2 Frontend (React)
+src/index.js – React entrypoint, theme initialization, and app rendering.
+src/App.js – React Router configuration (routes for login, register, OTP, dashboard).
+src/pages/
+Register.jsx – Sends registration request to /api/auth/register.
+VerifyOTP.jsx – Verifies OTP with /api/auth/verify-otp, saves token and user, redirects to dashboard.
+Login.jsx – Logs in via /api/auth/login, stores token and user.
+Dashboard.jsx – Main storage UI (file listing, upload, download, preview, folders, starred, delete).
+src/components/
+ProtectedRoute.jsx – Redirects unauthenticated users to /login.
+FileTable.jsx, FileRow.jsx, FileActions.jsx – File listing and multi-selection actions.
+PreviewModal.jsx – Consumes /api/files/:id/preview API.
+ShareModal.jsx – UI to copy a presentation URL and share via social or email (does not integrate with backend sharing APIs).
+Sidebar.jsx, Header.jsx, etc. – Layout and navigation.
+src/utils/
+auth.js – Utilities for storing and retrieving token and user from localStorage, and generating auth headers.
+src/api/
+config.js – API base URL (http://localhost:5000/api) and client-side MAX_FILE_SIZE_MB.
+src/config/
+brand.config.js – Branding configuration (app name, logo, etc.).
+--- PAGE BREAK ---
+3. Technology Stack
+Frontend
+React 18
+React Router DOM 6
+Tailwind CSS
+react-icons
+Backend
+Node.js
+Express 5
+mysql2
+jsonwebtoken
+bcrypt
+multer
+cors
+dotenv
+nodemailer
+Database
+MySQL (single schema file schema.sql)
+Encryption and Security Libraries
+Node crypto module (AES-256-GCM, AES-256-CBC, PBKDF2, SHA-256 hashing)
+--- PAGE BREAK ---
+4. Authentication & Authorization Flow
+4.1 Registration Flow (with OTP Verification)
+Step 1: OTP request
+Frontend calls POST /api/auth/register with name, email, and password.
+Backend:
+Validates fields.
+Rejects if a user already exists with this email.
+Hashes password using bcrypt (password_hash).
+Generates a 6-digit OTP and expiry (10 minutes).
+Deletes any existing OTP records for that email.
+Inserts a record into otp_registrations.
+Sends the OTP to the specified email using nodemailer (or logs OTP to console when SMTP is not configured for development).
+Responds with status and the email value.
+Step 2: OTP verification and user creation
+Frontend calls POST /api/auth/verify-otp with email and otp.
+Backend:
+Verifies the OTP is correct, unused, and unexpired.
+Creates a random encryption_salt for the user.
+Inserts the user into users table with name, email, password_hash, and encryption_salt.
+Marks the OTP record as used.
+Issues a JWT containing userId and email.
+Responds with token and user object.
+4.2 Login Flow
+Frontend sends POST /api/auth/login with email and password.
+Backend:
+Locates the user via email.
+Verifies password via bcrypt.
+If encryption_salt is present:
+Uses PBKDF2 with SHA-256 and 100,000 iterations to derive a 32-byte per-user key from the plain password and salt.
+Stores the derived key in an in-memory cache with a TTL aligned with the JWT expiry.
+Generates a JWT (expiresIn: "1d").
+Responds with token and user details.
+4.3 Session Handling / Token Handling
+Backend:
+Uses JWT tokens for stateless authentication.
+Tokens are signed with JWT_SECRET.
+No refresh tokens; once expired, users must log in again.
+Frontend:
+Stores token and user object in localStorage.
+Injects Authorization: Bearer <token> headers for protected API requests.
+Redirects unauthenticated users to /login via ProtectedRoute.
+4.4 Access Control Mechanism
+Route-level protection:
+/api/files/* and sharing routes are protected by auth.middleware.js.
+Auth middleware extracts and verifies the JWT, attaches decoded payload as req.user, and rejects invalid or missing tokens.
+Resource-level protection:
+Controllers verify:
+Ownership for sensitive operations (delete, rename, preview, folder operations, share management).
+Share relationships via file_shares for read and download access.
+Permission type (view vs. download) when processing downloads.
+--- PAGE BREAK ---
+5. Database Schema
+5.1 Tables Overview
+The system uses the following tables, as defined in the schema.sql file:
+users – Registered users with hashed passwords and encryption salt.
+otp_registrations – Temporary storage for OTP-based registration data.
+folders – User-created folders for organizing files.
+files – Metadata for stored files and their encryption keys.
+file_shares – Internal sharing relationships and permissions.
+file_stars – Per-user mapping of starred files.
+5.2 Table Definitions and Relationships
+users
+Fields:
+id (PK, INT, AUTO_INCREMENT)
+name (VARCHAR(255))
+email (VARCHAR(255), UNIQUE)
+password_hash (VARCHAR(255))
+encryption_salt (VARCHAR(128), nullable)
+created_at (TIMESTAMP)
+Purpose: Stores core user identity and authentication data.
+otp_registrations
+Fields:
+id (PK, INT, AUTO_INCREMENT)
+email (VARCHAR(255))
+otp (VARCHAR(6))
+name (VARCHAR(255))
+password_hash (VARCHAR(255))
+expires_at (TIMESTAMP)
+used (TINYINT(1))
+created_at (TIMESTAMP)
+Purpose: Temporarily holds registration data and OTP until verification.
+folders
+Fields:
+id (PK, INT, AUTO_INCREMENT)
+user_id (INT, FK → users.id)
+name (VARCHAR(255))
+created_at (TIMESTAMP)
+Purpose: Represents logical folders owned by users.
+files
+Fields:
+id (PK, INT, AUTO_INCREMENT)
+user_id (INT, FK → users.id)
+folder_id (INT, FK → folders.id, nullable)
+original_name (VARCHAR(500))
+encrypted_name (VARCHAR(500))
+file_path (VARCHAR(1000))
+file_size (BIGINT)
+mime_type (VARCHAR(100))
+encryption_key_encrypted (TEXT)
+encryption_key_hash (VARCHAR(255))
+encryption_type (VARCHAR(20), default 'master')
+created_at (TIMESTAMP)
+Purpose: Stores metadata for files and the encryption key material required to decrypt them.
+file_shares
+Fields:
+id (PK, INT, AUTO_INCREMENT)
+file_id (INT, FK → files.id)
+owner_id (INT, FK → users.id)
+shared_with_user_id (INT, FK → users.id)
+permission (ENUM('view','download'))
+created_at (TIMESTAMP)
+Purpose: Maps files to shared recipients and permissions.
+file_stars
+Fields:
+user_id (INT, FK → users.id)
+file_id (INT, FK → files.id)
+created_at (TIMESTAMP)
+Purpose: Tracks which files users have starred. Primary key is (user_id, file_id).
+--- PAGE BREAK ---
+6. File Upload System
+Endpoint: POST /api/files/upload
+Authentication: Required (JWT).
+Process:
+Multer with memory storage receives the file as buffer.
+Middleware validates:
+File size (≤ 100 MB).
+File extension and MIME type against allow-lists.
+Sanitizes the original filename.
+Controller enforces per-user quota:
+Computes total storage used by the user from files.file_size.
+Rejects upload if the new file exceeds a 1 GB total quota.
+Encryption:
+Generates a random 32-byte file key.
+If a per-user key is cached, wraps the file key using that key and sets encryption_type = 'user'.
+Otherwise, wraps the file key using a master key string and sets encryption_type = 'master'.
+Stores the wrapped key and a hash of the raw key in the database.
+The file buffer is encrypted with AES-256-GCM and written to disk under storage/user_<id>/encrypted-<timestamp>-<sanitized-name>.enc.
+The original buffer is cleared from memory, and metadata is returned in the response.
+7. File Download Logic
+Endpoint: GET /api/files/:id/download
+Authentication: Required (JWT).
+Access checks:
+Validates :id as an integer.
+Queries files joined with file_shares:
+Owner: files.user_id = currentUserId.
+Shared: file_shares.shared_with_user_id = currentUserId and permission ∈ {view, download}.
+If no record or access is denied, returns 404 or 403 accordingly.
+If access is due to a share and permission is only view, download is denied.
+Decryption:
+Determines encryption_type (user vs. master).
+For user:
+Requires the owner’s per-user key from the in-memory cache.
+If not available or requester is not the owner, decryption is not performed.
+For master:
+Uses the master key string from environment variable (or default string if not configured).
+Unwraps the file key, verifies its hash against encryption_key_hash.
+Decrypts the on-disk encrypted file to a buffer in memory and sends it to the client with appropriate headers.
+No decrypted copy is written to disk during this process.
+--- PAGE BREAK ---
+8. File Sharing Feature
+8.1 Internal Sharing (Backend APIs)
+The backend implements internal sharing as follows:
+Share file with another user:
+POST /api/files/:id/share
+Input: recipient email and desired permission (view or download).
+Restrictions:
+Only the file owner can share.
+Recipient must be a registered user.
+Cannot share a file with oneself.
+Either:
+Inserts a new file_shares record; or
+Updates an existing one with a new permission.
+List shares for a file:
+GET /api/files/:id/shares
+Owner-only endpoint that returns a list of users and their permissions.
+Remove share:
+DELETE /api/files/:id/shares/:shareId
+Owner-only, removes a share relationship.
+List items shared with current user:
+GET /api/shared-with-me
+Returns metadata for files that have been shared with the current user.
+8.2 Public Sharing
+Public (anonymous) sharing and token-based URLs are not implemented.
+There is no endpoint for accessing files via unauthenticated tokens.
+8.3 Frontend Sharing UI Behavior
+The frontend ShareModal component:
+Builds a UI-specific URL (/file/:id) for display and copy.
+Offers social-share links (WhatsApp, “X” (Twitter), etc.) and email share templates.
+Does not call the backend share API, nor implement the /file/:id route.
+Thus, backend sharing is implemented, while frontend integration for internal sharing is not yet complete.
+9. Security Mechanisms Implemented
+Password hashing:
+bcrypt with 10 salt rounds.
+OTP verification:
+6-digit code.
+Stored with expiry and one-time-use flag.
+Token-based authentication:
+JWT tokens signed with JWT_SECRET, 1-day expiry, used in Authorization headers.
+File encryption at rest:
+AES-256-GCM for file contents.
+Encrypted data stored only, no plaintext files stored.
+Key wrapping:
+AES-256-CBC to protect per-file keys using either per-user derived keys or a master key.
+Hash of the raw key stored for integrity verification.
+SQL injection protection:
+mysql2 parameterized queries (? placeholders) used for user-controlled data.
+File validation and sanitization:
+Enforced maximum size: 100 MB per file.
+Allow-listed file types (extensions and MIME types).
+Sanitized filenames to prevent path traversal.
+Access control checks:
+Auth middleware verifies JWT before entering protected routes.
+Controllers verify resource ownership or sharing relationships.
+Logging:
+Uses console.log and console.error for debugging; no centralized logging system is implemented.
+--- PAGE BREAK ---
+10. API Endpoint List
+Base: /api
+10.1 Authentication
+POST /auth/register – Registration with OTP initiation.
+POST /auth/verify-otp – OTP verification and account creation.
+POST /auth/login – User login.
+PATCH /auth/profile – Authenticated user profile updates (name).
+10.2 Files
+POST /files/upload – Upload and encrypt file.
+POST /files/folders – Create a folder and optionally move files into it.
+GET /files – List owned and shared files, with optional folderId query.
+GET /files/storage – Get storage usage for current user.
+GET /files/summary – Get summary counts and usage.
+GET /files/folders – List user’s folders.
+PUT /files/:id/rename – Rename a file or folder (specified by body type field).
+DELETE /files/folders/:id – Delete folder and contained files.
+GET /files/:id – Get file details.
+GET /files/:id/preview – Preview file content (owner only, limited types and sizes).
+GET /files/:id/download – Download decrypted file.
+PUT /files/:id/star – Toggle starred status for a file.
+DELETE /files/:id – Delete file (owner only).
+10.3 Sharing
+POST /files/:id/share – Share file with another user (owner only).
+GET /files/:id/shares – List shares for a file (owner only).
+DELETE /files/:id/shares/:shareId – Revoke a share (owner only).
+GET /shared-with-me – List files shared with the current user.
+10.4 Root
+GET / – Basic backend health check message.
+11. Middleware Explanation
+Authentication middleware:
+Validates JWT from Authorization: Bearer <token>.
+Rejects missing, malformed, or invalid tokens with HTTP 401.
+File validation middleware:
+Uses multer in memory mode to capture file.
+Enforces file size and allow-listed types.
+Sanitizes originalname.
+Exposes an upload instance and a validateUploadedFile function for controllers.
+Error handling:
+Central Express error handler is not implemented; errors are caught and handled within controllers and upload wrappers.
+--- PAGE BREAK ---
+12. Known Limitations
+No rate limiting or lockout for login or OTP endpoints.
+Tokens stored in localStorage increase risk if an XSS vulnerability were to exist.
+No refresh token mechanism or server-side token revocation.
+CORS configuration is general and not restricted to specific origins.
+No security headers middleware (e.g., Helmet) is configured.
+Master key fallback for encryption may be used if per-user keys are not cached.
+In-memory processing of files can limit scalability for many large concurrent uploads.
+No centralized logging or audit trail, only console logging.
+13. Future Enhancements
+Add request rate limiting and login/OTP attempt throttling.
+Introduce refresh tokens, rotation, and server-side revocation lists.
+Use HttpOnly secure cookies for token storage where appropriate.
+Implement strict CORS and security headers.
+Strengthen key management, discouraging master-key fallback in production.
+Implement public sharing with signed tokens and expiry, if required.
+Build frontend integration for internal sharing APIs (UI to select user email, set permissions, and manage shares).
+Introduce streaming encryption/decryption to reduce memory usage.
+Add comprehensive logging and audit trails (with unique request IDs and structured log formats).
+14. Conclusion
+The Secure Storage and File Sharing System provides a practical implementation of an encrypted file storage platform with OTP-based registration, JWT-based authentication, and core file and folder management operations. Its architecture separates concerns cleanly across frontend, backend, and data layers, and its implementation reflects security-conscious decisions such as password hashing, encryption-at-rest, and SQL injection protection.
+At the same time, several enhancements—such as rate limiting, more robust key management, refined CORS and headers, and richer audit capabilities—are needed to elevate the system to a production-ready security posture. This documentation captures the system in its current implemented state, enabling both academic evaluation and technical security review.
+--- PAGE BREAK ---
+Appendix A – Environment Variables (Names Only)
+The backend uses the following environment variables (actual values must be managed securely and are not included here):
+PORT
+DB_HOST, DB_USER, DB_PASSWORD, DB_NAME
+JWT_SECRET
+ENCRYPTION_MASTER_KEY (optional, used for master-key fallback)
+SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM
